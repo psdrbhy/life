@@ -2,223 +2,142 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-type Task = { id: string; day: string; shortDay: string; title: string; detail: string; points: number; main?: boolean; icon: string };
-type TrainingLog = { weight: string; reps: string; note: string };
-type WeekRecord = { date: string; score: number; success: boolean };
-type GameState = {
-  completed: Record<string, boolean>;
-  protein: boolean[];
-  stage: "5-6" | "7+";
-  meal: string;
-  streak: number;
-  totalWins: number;
-  draw: string;
-  energy: "low" | "normal" | "high";
-  logs: Record<string, TrainingLog>;
-  rewardHistory: string[];
-  weeklyHistory: WeekRecord[];
-};
+type CatalogItem = { id:string; title:string; icon:string; points:number; color:string; subtitle?:string };
+type Activity = { id:string; date:string; type:string; title:string; duration:number; intensity:string; points:number; note:string; createdAt:string };
+type Plan = { id:string; date:string; type:string; title:string; done:boolean };
+type Reward = { id:string; title:string; cost:number; icon:string };
+type Redemption = { id:string; rewardId:string; title:string; cost:number; date:string };
+type Routine = { id:string; day:number; title:string; detail:string };
+type LifeState = { activities:Activity[]; plans:Plan[]; rewards:Reward[]; redemptions:Redemption[]; customCatalog:CatalogItem[]; goals:Record<string,number>; dailyGoal:number; routines:Record<string,Routine[]> };
+type Modal = "activity" | "plan" | "reward" | "custom" | "routine" | null;
 
-const STORAGE_KEY = "v-level-fitness-game-v1";
-const tasks: Task[] = [
-  { id: "mon", day: "周一", shortDay: "MON", title: "推 · 主线", detail: "胸 + 肩中束 + 三头", points: 1, main: true, icon: "↗" },
-  { id: "tue", day: "周二", shortDay: "TUE", title: "Zone 2", detail: "30-40 分钟有氧 + 轻拉伸", points: 0.5, icon: "◌" },
-  { id: "wed", day: "周三", shortDay: "WED", title: "拉 · 主线", detail: "背阔 + 上背 + 二头 + 后链", points: 1, main: true, icon: "⇥" },
-  { id: "thu", day: "周四", shortDay: "THU", title: "Zone 2 + 核心", detail: "有氧 + 前锯肌 / 核心小模块", points: 0.5, icon: "◎" },
-  { id: "fri", day: "周五", shortDay: "FRI", title: "腿与腹 · 主线", detail: "腿 + 腹 + 少量肩中束", points: 1, main: true, icon: "⇅" },
-  { id: "sat", day: "周六", shortDay: "SAT", title: "V 型专项", detail: "肩中束 + 背阔 + 胸", points: 1, icon: "V" },
+const STORAGE_KEY = "life-side-state-v1";
+const baseCatalog: CatalogItem[] = [
+  { id:"fitness", icon:"力", title:"健身", subtitle:"力量与体型", points:10, color:"lime" },
+  { id:"swimming", icon:"泳", title:"游泳", subtitle:"耐力与放松", points:12, color:"blue" },
+  { id:"basketball", icon:"篮", title:"篮球", subtitle:"对抗与社交", points:10, color:"orange" },
+  { id:"singing", icon:"唱", title:"唱歌", subtitle:"表达与快乐", points:8, color:"pink" },
 ];
-const initialState: GameState = {
-  completed: {}, protein: Array(7).fill(false), stage: "5-6", meal: "火锅", streak: 0, totalWins: 0, draw: "",
-  energy: "normal", logs: {}, rewardHistory: [], weeklyHistory: [],
-};
-const nonFoodRewards = ["看一部一直想看的电影", "痛快打游戏一晚上", "买一个健身小配件", "安排一次轻松出游", "买一件喜欢的小物", "留出一个完全自由的晚上"];
+const defaultRewards: Reward[] = [
+  { id:"movie", title:"看一部想看的电影", cost:40, icon:"🎬" },
+  { id:"free-night", title:"完全自由的晚上", cost:60, icon:"🌙" },
+  { id:"meal", title:"一顿喜欢的奖励餐", cost:80, icon:"🍲" },
+  { id:"gear", title:"买一个喜欢的小物", cost:120, icon:"🎁" },
+  { id:"outing", title:"安排一次轻松出游", cost:180, icon:"🏕️" },
+];
+const fitnessRoutines: Routine[] = [
+  { id:"fit-mon", day:0, title:"推：胸 + 肩中束 + 三头", detail:"上斜卧推、平板推胸、侧平举、绳索下压" },
+  { id:"fit-tue", day:1, title:"Zone 2 + 轻拉伸", detail:"30-40 分钟，能说完整句子的强度" },
+  { id:"fit-wed", day:2, title:"拉：背阔 + 上背 + 二头", detail:"高位下拉、划船、RDL、反向飞鸟" },
+  { id:"fit-thu", day:3, title:"Zone 2 + 核心", detail:"有氧后完成 Push-up Plus、死虫、侧桥" },
+  { id:"fit-fri", day:4, title:"腿 + 腹 + 少量肩", detail:"深蹲、分腿蹲、腿弯举、卷腹、侧平举" },
+  { id:"fit-sat", day:5, title:"V 型专项", detail:"肩中束、背阔、上胸与前锯肌" },
+  { id:"fit-sun", day:6, title:"恢复日", detail:"完全休息或轻松散步" },
+];
+const initialState: LifeState = { activities:[], plans:[], rewards:defaultRewards, redemptions:[], customCatalog:[], goals:{ fitness:2, swimming:1, basketball:1, singing:1 }, dailyGoal:30, routines:{fitness:fitnessRoutines,swimming:[],basketball:[],singing:[]} };
 
-function mergeState(value: Partial<GameState>): GameState {
-  return {
-    ...initialState,
-    ...value,
-    completed: value.completed ?? {},
-    protein: value.protein?.length === 7 ? value.protein : initialState.protein,
-    logs: value.logs ?? {},
-    rewardHistory: value.rewardHistory ?? [],
-    weeklyHistory: value.weeklyHistory ?? [],
-  };
-}
+function iso(date:Date){ return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`; }
+function fromIso(value:string){ const [y,m,d]=value.split("-").map(Number); return new Date(y,m-1,d); }
+function mondayOf(date:Date){ const copy=new Date(date); const day=(copy.getDay()+6)%7; copy.setDate(copy.getDate()-day); copy.setHours(0,0,0,0); return copy; }
+function uid(){ return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`; }
+function mergeState(value:Partial<LifeState>):LifeState { return { ...initialState, ...value, activities:value.activities??[], plans:value.plans??[], rewards:value.rewards?.length?value.rewards:defaultRewards, redemptions:value.redemptions??[], customCatalog:value.customCatalog??[], goals:{...initialState.goals,...(value.goals??{})}, routines:{...initialState.routines,...(value.routines??{})} }; }
 
-export default function Home() {
-  const [state, setState] = useState<GameState>(initialState);
-  const [ready, setReady] = useState(false);
-  const [toast, setToast] = useState("");
-  const [syncStatus, setSyncStatus] = useState<"loading" | "saving" | "saved" | "offline">("loading");
-  const [activeTask, setActiveTask] = useState<Task | null>(null);
-  const [logDraft, setLogDraft] = useState<TrainingLog>({ weight: "", reps: "", note: "" });
-  const [celebrate, setCelebrate] = useState(0);
-  const [activePanel, setActivePanel] = useState<"quest" | "history">("quest");
+export default function Home(){
+  const today=iso(new Date());
+  const [state,setState]=useState<LifeState>(initialState);
+  const [ready,setReady]=useState(false);
+  const [sync,setSync]=useState<"loading"|"saving"|"saved"|"offline">("loading");
+  const [selectedDate,setSelectedDate]=useState(today);
+  const [filter,setFilter]=useState("all");
+  const [modal,setModal]=useState<Modal>(null);
+  const [toast,setToast]=useState("");
+  const [activityForm,setActivityForm]=useState({type:"fitness",date:today,duration:60,intensity:"normal",points:10,note:""});
+  const [planForm,setPlanForm]=useState({type:"fitness",date:today});
+  const [rewardForm,setRewardForm]=useState({title:"",cost:60,icon:"🎁"});
+  const [customForm,setCustomForm]=useState({title:"",points:8,icon:"新",color:"lime"});
+  const [routineForm,setRoutineForm]=useState({day:0,title:"",detail:""});
+  const [hubType,setHubType]=useState<string|null>(null);
+  const [calendarMonth,setCalendarMonth]=useState(()=>{const date=new Date();return new Date(date.getFullYear(),date.getMonth(),1)});
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadProgress() {
-      let localState = initialState;
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          localState = mergeState(JSON.parse(saved) as Partial<GameState>);
-          if (!cancelled) setState(localState);
-        }
-      } catch { /* Continue with a clean local cache. */ }
-      try {
-        const response = await fetch("/api/progress", { cache: "no-store" });
-        if (!response.ok) throw new Error("Load failed");
-        const data = await response.json() as { progress: GameState | null };
-        if (cancelled) return;
-        if (data.progress) setState(mergeState(data.progress));
-        else await fetch("/api/progress", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(localState) });
-        setSyncStatus("saved");
-      } catch { if (!cancelled) setSyncStatus("offline"); }
-      finally { if (!cancelled) setReady(true); }
-    }
-    void loadProgress();
-    return () => { cancelled = true; };
-  }, []);
+  useEffect(()=>{ let cancelled=false; (async()=>{
+    let local=initialState;
+    try{ const saved=localStorage.getItem(STORAGE_KEY); if(saved){ local=mergeState(JSON.parse(saved)); if(!cancelled)setState(local); } }catch{}
+    try{ const response=await fetch("/api/life",{cache:"no-store"}); if(!response.ok)throw new Error(); const data=await response.json() as {state:LifeState|null}; if(cancelled)return; if(data.state)setState(mergeState(data.state)); else await fetch("/api/life",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(local)}); setSync("saved"); }catch{ if(!cancelled)setSync("offline"); } finally{ if(!cancelled)setReady(true); }
+  })(); return()=>{cancelled=true}; },[]);
 
-  useEffect(() => {
-    if (!ready) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    setSyncStatus("saving");
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch("/api/progress", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(state) });
-        if (!response.ok) throw new Error("Save failed");
-        setSyncStatus("saved");
-      } catch { setSyncStatus("offline"); }
-    }, 450);
-    return () => window.clearTimeout(timer);
-  }, [state, ready]);
+  useEffect(()=>{ if(!ready)return; localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); setSync("saving"); const timer=window.setTimeout(async()=>{ try{ const response=await fetch("/api/life",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(state)}); if(!response.ok)throw new Error(); setSync("saved"); }catch{setSync("offline");} },450); return()=>window.clearTimeout(timer); },[state,ready]);
 
-  const game = useMemo(() => {
-    const taskScore = tasks.reduce((sum, task) => sum + (state.completed[task.id] ? task.points : 0), 0);
-    const proteinDays = state.protein.filter(Boolean).length;
-    const score = taskScore + (proteinDays >= 5 ? 1 : 0);
-    const mainCount = tasks.filter((task) => task.main && state.completed[task.id]).length;
-    const completedCount = tasks.filter((task) => state.completed[task.id]).length;
-    const mainWin = mainCount === 3;
-    const lifetimeXp = state.totalWins * 600 + Math.round(score * 100);
-    const level = Math.floor(lifetimeXp / 500) + 1;
-    const levelXp = lifetimeXp % 500;
-    const completion = Math.round(((completedCount + Math.min(proteinDays, 5) / 5) / 7) * 100);
-    return { score, proteinDays, mainCount, completedCount, mainWin, mealUnlocked: mainWin || score >= 4, extraUnlocked: score >= 5, lifetimeXp, level, levelXp, completion };
-  }, [state]);
+  const catalog=useMemo(()=>[...baseCatalog,...state.customCatalog],[state.customCatalog]);
+  const map=useMemo(()=>Object.fromEntries(catalog.map(item=>[item.id,item])),[catalog]);
+  const weekStart=mondayOf(fromIso(selectedDate));
+  const weekDays=Array.from({length:7},(_,index)=>{const date=new Date(weekStart);date.setDate(date.getDate()+index);return date;});
+  const weekIds=new Set(weekDays.map(iso));
+  const monthStart=mondayOf(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1));
+  const monthCells=Array.from({length:42},(_,index)=>{const date=new Date(monthStart);date.setDate(date.getDate()+index);return date;});
+  const earned=state.activities.reduce((sum,item)=>sum+item.points,0);
+  const spent=state.redemptions.reduce((sum,item)=>sum+item.cost,0);
+  const balance=earned-spent;
+  const selectedActivities=state.activities.filter(item=>item.date===selectedDate&&(filter==="all"||item.type===filter)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const weekActivities=state.activities.filter(item=>weekIds.has(item.date));
+  const weekPoints=weekActivities.reduce((sum,item)=>sum+item.points,0);
+  const weekMinutes=weekActivities.reduce((sum,item)=>sum+item.duration,0);
+  const activeDays=new Set(weekActivities.map(item=>item.date)).size;
+  const dayPoints=state.activities.filter(item=>item.date===today).reduce((sum,item)=>sum+item.points,0);
+  const uniqueDates=new Set(state.activities.map(item=>item.date));
+  let streak=0; let cursor=new Date(); if(!uniqueDates.has(iso(cursor)))cursor.setDate(cursor.getDate()-1); while(uniqueDates.has(iso(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}
+  const level=Math.floor(earned/200)+1; const levelXp=earned%200;
+  const typeTotals=catalog.map(item=>({item,count:weekActivities.filter(activity=>activity.type===item.id).length,points:weekActivities.filter(activity=>activity.type===item.id).reduce((sum,activity)=>sum+activity.points,0)}));
+  const maxTypePoints=Math.max(1,...typeTotals.map(item=>item.points));
+  const hubItem=hubType?map[hubType]:null;
+  const hubWeekStart=mondayOf(new Date());
+  const hubWeekDays=Array.from({length:7},(_,index)=>{const date=new Date(hubWeekStart);date.setDate(date.getDate()+index);return date;});
+  const hubActivities=hubType?state.activities.filter(item=>item.type===hubType):[];
 
-  const update = (next: Partial<GameState>) => setState((current) => ({ ...current, ...next }));
-  const toggleTask = (id: string) => {
-    const becomingDone = !state.completed[id];
-    setState((current) => ({ ...current, completed: { ...current.completed, [id]: !current.completed[id] } }));
-    if (becomingDone) {
-      setCelebrate((value) => value + 1);
-      setToast(`任务完成，获得 +${tasks.find((task) => task.id === id)?.points ?? 0} 分`);
-      window.setTimeout(() => setCelebrate(0), 900);
-    } else setToast("已撤销本次打卡");
-  };
-  const toggleProtein = (index: number) => {
-    setState((current) => { const protein = [...current.protein]; protein[index] = !protein[index]; return { ...current, protein }; });
-  };
-  const openLog = (task: Task) => { setActiveTask(task); setLogDraft(state.logs[task.id] ?? { weight: "", reps: "", note: "" }); };
-  const saveLog = () => {
-    if (!activeTask) return;
-    setState((current) => ({ ...current, logs: { ...current.logs, [activeTask.id]: logDraft } }));
-    setActiveTask(null);
-    setToast("训练记录已保存到数据库");
-  };
-  const pickReward = (slot: number) => {
-    if (!game.extraUnlocked) return;
-    const available = nonFoodRewards.filter((item) => item !== state.draw);
-    const reward = available[(slot * 2 + state.totalWins + Math.round(game.score)) % available.length];
-    update({ draw: reward, rewardHistory: [...state.rewardHistory, reward].slice(-20) });
-    setCelebrate((value) => value + 1);
-    setToast("隐藏奖励已收入奖励库");
-    window.setTimeout(() => setCelebrate(0), 900);
-  };
-  const settleWeek = () => {
-    const success = game.mealUnlocked;
-    const nextStreak = success ? state.streak + 1 : 0;
-    const record = { date: new Date().toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }), score: game.score, success };
-    setState((current) => ({ ...current, completed: {}, protein: Array(7).fill(false), streak: nextStreak, totalWins: success ? current.totalWins + 1 : current.totalWins, draw: "", weeklyHistory: [...current.weeklyHistory, record].slice(-12) }));
-    setToast(success ? `本周通关！连续胜利 ${nextStreak} 周，获得 600 XP。` : "本周已结算。连胜归零，但经验不会消失。");
-  };
-  const resetWeek = () => { setState((current) => ({ ...current, completed: {}, protein: Array(7).fill(false), draw: "" })); setToast("本周记录已清空，长期战绩保留。"); };
+  function showToast(message:string){setToast(message);window.setTimeout(()=>setToast(""),2600);}
+  function openActivity(type="fitness",date=selectedDate){const item=map[type]??catalog[0];setActivityForm({type:item.id,date,duration:60,intensity:"normal",points:item.points,note:""});setModal("activity");}
+  function addActivity(){const item=map[activityForm.type]??catalog[0];const activity:Activity={id:uid(),date:activityForm.date,type:item.id,title:item.title,duration:Number(activityForm.duration)||0,intensity:activityForm.intensity,points:Number(activityForm.points)||item.points,note:activityForm.note.trim(),createdAt:new Date().toISOString()};setState(current=>({...current,activities:[...current.activities,activity],plans:current.plans.map(plan=>plan.date===activity.date&&plan.type===activity.type&&!plan.done?{...plan,done:true}:plan)}));setModal(null);showToast(`${item.title}已记录，+${activity.points} 分`);}
+  function removeActivity(id:string){setState(current=>({...current,activities:current.activities.filter(item=>item.id!==id)}));showToast("记录已删除，积分同步更新");}
+  function addPlan(){const item=map[planForm.type]??catalog[0];setState(current=>({...current,plans:[...current.plans,{id:uid(),date:planForm.date,type:item.id,title:item.title,done:false}]}));setModal(null);showToast(`${item.title}已排进计划`);}
+  function completePlan(plan:Plan){if(plan.done)return;const item=map[plan.type]??catalog[0];const activity:Activity={id:uid(),date:plan.date,type:plan.type,title:plan.title,duration:0,intensity:"normal",points:item.points,note:"从计划完成",createdAt:new Date().toISOString()};setState(current=>({...current,plans:current.plans.map(row=>row.id===plan.id?{...row,done:true}:row),activities:[...current.activities,activity]}));showToast(`计划完成，+${item.points} 分`);}
+  function addReward(){if(!rewardForm.title.trim())return;setState(current=>({...current,rewards:[...current.rewards,{id:uid(),title:rewardForm.title.trim(),cost:Number(rewardForm.cost)||10,icon:rewardForm.icon||"🎁"}]}));setRewardForm({title:"",cost:60,icon:"🎁"});setModal(null);showToast("自定义奖励已加入商店");}
+  function redeem(reward:Reward){if(balance<reward.cost){showToast(`还差 ${reward.cost-balance} 分`);return;}setState(current=>({...current,redemptions:[...current.redemptions,{id:uid(),rewardId:reward.id,title:reward.title,cost:reward.cost,date:today}]}));showToast(`兑换成功：${reward.title}`);}
+  function addCustom(){if(!customForm.title.trim())return;const item={id:`custom-${uid()}`,title:customForm.title.trim(),icon:customForm.icon||"新",points:Number(customForm.points)||5,color:customForm.color};setState(current=>({...current,customCatalog:[...current.customCatalog,item],goals:{...current.goals,[item.id]:1},routines:{...current.routines,[item.id]:[]}}));setCustomForm({title:"",points:8,icon:"新",color:"lime"});setModal(null);showToast("新的生活项目已创建");}
+  function changeGoal(id:string,delta:number){setState(current=>({...current,goals:{...current.goals,[id]:Math.max(0,Math.min(7,(current.goals[id]??0)+delta))}}));}
+  function openRoutine(day=0){setRoutineForm({day,title:"",detail:""});setModal("routine");}
+  function addRoutine(){if(!hubType||!routineForm.title.trim())return;const row:Routine={id:uid(),day:routineForm.day,title:routineForm.title.trim(),detail:routineForm.detail.trim()};setState(current=>({...current,routines:{...current.routines,[hubType]:[...(current.routines[hubType]??[]),row]}}));setModal(null);showToast("每周计划已补充");}
+  function removeRoutine(id:string){if(!hubType)return;setState(current=>({...current,routines:{...current.routines,[hubType]:(current.routines[hubType]??[]).filter(item=>item.id!==id)}}));showToast("计划项已移除");}
+  function finishRoutine(routine:Routine){if(!hubType)return;const item=map[hubType]??catalog[0];const monday=mondayOf(new Date());const date=new Date(monday);date.setDate(date.getDate()+routine.day);const activity:Activity={id:uid(),date:iso(date),type:hubType,title:item.title,duration:0,intensity:"normal",points:item.points,note:routine.title,createdAt:new Date().toISOString()};setState(current=>({...current,activities:[...current.activities,activity]}));showToast(`${routine.title} 已完成，+${item.points} 分`);}
 
-  const scoreLabel = Number.isInteger(game.score) ? game.score.toFixed(0) : game.score.toFixed(1);
-  const progress = Math.min(100, (game.score / 6) * 100);
-  const energyCopy = state.energy === "low" ? "恢复优先：动作稳定，RIR 2-3" : state.energy === "high" ? "火力充足：最后一组可接近力竭" : "标准推进：大部分正式组保留 1-2 次余力";
-  const achievements = [
-    { icon: "⚡", name: "启动引擎", desc: "完成任意任务", on: game.completedCount > 0 },
-    { icon: "V", name: "主线征服者", desc: "完成三次主线", on: game.mainWin },
-    { icon: "P", name: "蛋白猎手", desc: "一周达标五天", on: game.proteinDays >= 5 },
-    { icon: "4", name: "奖励解锁", desc: "单周达到四分", on: game.mealUnlocked },
-    { icon: "★", name: "黄金周", desc: "单周达到五分", on: game.extraUnlocked },
-    { icon: "∞", name: "连胜引擎", desc: "连续通关四周", on: state.streak >= 4 },
-  ];
-  const chartWeeks = [...state.weeklyHistory, { date: "本周", score: game.score, success: game.mealUnlocked }].slice(-8);
+  return <main className="life-shell">
+    {hubType&&hubItem&&<section className="project-hub"><header><button type="button" onClick={()=>setHubType(null)}>← 返回生活总览</button><div className="hub-brand"><span className={hubItem.color}>{hubItem.icon}</span><div><small>MY LIFE PROJECT</small><b>{hubItem.title}</b></div></div><button type="button" className="hub-log" onClick={()=>openActivity(hubType,today)}>＋ 记录一次</button></header><div className="hub-hero"><div><span>{hubItem.subtitle??"我的生活项目"}</span><h1>我的{hubItem.title}</h1><p>一周怎么安排、今天完成了什么、长期积累了多少，都放在同一个地方。</p></div><aside><article><span>累计次数</span><strong>{hubActivities.length}</strong></article><article><span>累计时长</span><strong>{Math.round(hubActivities.reduce((sum,item)=>sum+item.duration,0)/60*10)/10}<small> h</small></strong></article><article><span>累计积分</span><strong>{hubActivities.reduce((sum,item)=>sum+item.points,0)}</strong></article></aside></div><div className="hub-content"><section><div className="hub-section-head"><div><span>WEEKLY ROUTINE</span><h2>周一到周日计划</h2></div><button type="button" onClick={()=>openRoutine(0)}>＋ 补充安排</button></div><div className="routine-week">{hubWeekDays.map((date,index)=>{const routines=(state.routines[hubType]??[]).filter(item=>item.day===index);const dateId=iso(date);const completed=state.activities.filter(item=>item.type===hubType&&item.date===dateId);return <article key={dateId} className={dateId===today?"today":""}><header><div><span>周{["一","二","三","四","五","六","日"][index]}</span><b>{date.getDate()}</b></div><small>{completed.length?`已记录 ${completed.length} 次`:"未记录"}</small></header><div className="routine-items">{routines.length===0?<p>这一天还没有安排。</p>:routines.map(routine=><div key={routine.id}><b>{routine.title}</b><p>{routine.detail||"暂无补充说明"}</p><footer><button type="button" onClick={()=>finishRoutine(routine)}>完成并得分</button><button type="button" onClick={()=>removeRoutine(routine.id)}>移除</button></footer></div>)}</div><button type="button" className="day-add" onClick={()=>openRoutine(index)}>＋ 补充周{["一","二","三","四","五","六","日"][index]}安排</button></article>})}</div></section><aside><div className="hub-section-head"><div><span>RECENT LOGS</span><h2>最近记录</h2></div></div><div className="hub-history">{hubActivities.length===0?<p className="empty">还没有记录，完成第一次就会出现在这里。</p>:hubActivities.slice(-8).reverse().map(item=><article key={item.id}><time>{fromIso(item.date).toLocaleDateString("zh-CN",{month:"numeric",day:"numeric"})}</time><div><b>{item.note||item.title}</b><small>{item.duration?`${item.duration} 分钟 · `:""}+{item.points} 分</small></div></article>)}</div></aside></div></section>}
+    <header><a className="life-brand" href="#top"><b>LIFE / SIDE</b><span>工作之外的生活系统</span></a><nav><a href="#today">今天</a><a href="#planner">规划</a><a href="#insights">统计</a><a href="#rewards">奖励</a></nav><div className="header-right"><span className={`db-state ${sync}`}><i/>{sync==="saved"?"数据库已保存":sync==="saving"?"正在保存":sync==="offline"?"离线缓存":"正在读取"}</span><div className="level-pill">LV.{String(level).padStart(2,"0")} · {balance} PTS</div></div></header>
 
-  return (
-    <main className="site-shell">
-      {celebrate > 0 && <div className="confetti" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <i key={`${celebrate}-${index}`} style={{ "--i": index } as React.CSSProperties} />)}</div>}
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label="V Level 首页"><span className="brand-mark">V</span><span><b>V / LEVEL</b><small>体型养成游戏</small></span></a>
-        <nav aria-label="页面导航"><a href="#command">指挥舱</a><a href="#missions">任务</a><a href="#rewards">奖励</a><a href="#season">赛季</a></nav>
-        <div className="top-actions"><span className={`sync-status ${syncStatus}`}><i />{syncStatus === "saved" ? "数据库已保存" : syncStatus === "saving" ? "正在保存" : syncStatus === "offline" ? "离线缓存" : "正在读取"}</span><div className="top-streak"><span>🔥</span><b>{state.streak}</b> 周连胜</div></div>
-      </header>
+    <section className="life-hero" id="top"><div><span className="kicker">AFTER WORK, LIFE STARTS.</span><h1>工作之外，<br/><em>也要认真生活。</em></h1><p>记录健身、游泳、篮球、唱歌和每一个让生活变丰富的瞬间。做了就得分，攒分奖励自己。</p><div className="hero-actions"><button type="button" onClick={()=>openActivity()}>＋ 记录今天</button><a href="#planner">规划这一周 →</a></div></div><aside><span>可用积分</span><strong>{balance}</strong><small>累计获得 {earned} · 已兑换 {spent}</small><div><i style={{width:`${levelXp/2}%`}}/></div><p>距离 LV.{String(level+1).padStart(2,"0")} 还差 {200-levelXp} XP</p></aside></section>
 
-      <section className="hero" id="top">
-        <div className="hero-copy">
-          <div className="eyebrow"><span>SEASON 01</span> V-SHAPE QUEST</div>
-          <h1>不是硬撑半年。<br /><em>只赢下这一周。</em></h1>
-          <p>每一次训练都是任务，每一次坚持都在升级。完成主线、收集成就、开启奖励，把体型改变变成一场长期游戏。</p>
-          <div className="hero-controls"><label>当前阶段<select value={state.stage} onChange={(event) => update({ stage: event.target.value as GameState["stage"] })}><option value="5-6">第 5-6 周 · 适应期</option><option value="7+">第 7 周起 · 完整训练量</option></select></label><div className="energy-picker" aria-label="今日状态">{(["low", "normal", "high"] as const).map((energy) => <button key={energy} type="button" className={state.energy === energy ? "active" : ""} onClick={() => update({ energy })}>{energy === "low" ? "恢复" : energy === "normal" ? "标准" : "火力"}</button>)}</div></div>
-          <div className="energy-copy"><span>今日策略</span>{energyCopy}</div>
-        </div>
-        <div className="score-orbit" aria-label={`本周积分 ${scoreLabel} 分，共 6 分`}><div className="score-ring" style={{ "--progress": `${progress * 3.6}deg` } as React.CSSProperties}><div className="score-center"><span>LEVEL {game.level}</span><strong>{scoreLabel}</strong><small>/ 6 PTS</small></div></div><div className="orbit-note note-a"><b>{game.mainCount}/3</b><span>主线</span></div><div className="orbit-note note-b"><b>{game.proteinDays}/7</b><span>蛋白</span></div></div>
-      </section>
+    <section className="pulse-row"><article><span>本周积分</span><strong>{weekPoints}</strong><small>PTS</small></article><article><span>活跃天数</span><strong>{activeDays}</strong><small>/ 7 DAYS</small></article><article><span>生活时长</span><strong>{Math.round(weekMinutes/60*10)/10}</strong><small>HOURS</small></article><article><span>连续记录</span><strong>{streak}</strong><small>DAYS</small></article></section>
 
-      <section className="command-deck" id="command">
-        <article className="level-card"><div><span>PLAYER LEVEL</span><strong>LV.{game.level}</strong></div><div className="xp-line"><span><b>{game.levelXp}</b> / 500 XP</span><div><i style={{ width: `${game.levelXp / 5}%` }} /></div></div></article>
-        <article><span>本周完成度</span><strong>{game.completion}%</strong><small>{game.completedCount} 个训练任务已完成</small></article>
-        <article><span>累计通关</span><strong>{state.totalWins}</strong><small>成功结算的训练周</small></article>
-        <article><span>成就收集</span><strong>{achievements.filter((item) => item.on).length}/6</strong><small>继续完成任务解锁</small></article>
-      </section>
+    <section className="today-section" id="today"><div className="section-head"><div><span>01 / LIFE PROJECTS</span><h2>我的生活项目</h2><p>每个项目都有独立的周计划和记录。</p></div><button type="button" onClick={()=>setModal("custom")}>＋ 新建生活项目</button></div><div className="activity-grid">{catalog.map(item=><article key={item.id} className={item.color}><span className="activity-icon">{item.icon}</span><small>{item.subtitle??"我的生活项目"}</small><h3>{item.title}</h3><b>本周 {weekActivities.filter(activity=>activity.type===item.id).length} 次 · 基础 +{item.points} PTS</b><div><button type="button" onClick={()=>openActivity(item.id,today)}>快速记录</button><button type="button" onClick={()=>setHubType(item.id)}>进入项目 →</button></div></article>)}</div>
+      <div className="daily-score"><div><span>今日生活值</span><strong>{dayPoints} / {state.dailyGoal}</strong></div><div className="score-track"><i style={{width:`${Math.min(100,dayPoints/state.dailyGoal*100)}%`}}/></div><label>每日目标 <input type="number" min="1" max="1000" value={state.dailyGoal} onChange={event=>setState(current=>({...current,dailyGoal:Math.max(1,Number(event.target.value)||1)}))}/> 分</label></div>
+    </section>
 
-      <section className="game-grid">
-        <div className="mission-panel" id="missions">
-          <div className="section-heading"><div><span>01 / WEEKLY MISSIONS</span><h2>任务作战室</h2></div><div className="view-switch"><button type="button" className={activePanel === "quest" ? "active" : ""} onClick={() => setActivePanel("quest")}>任务</button><button type="button" className={activePanel === "history" ? "active" : ""} onClick={() => setActivePanel("history")}>战报</button></div></div>
-          {activePanel === "quest" ? <>
-            <div className="task-list">{tasks.map((task) => {
-              const done = Boolean(state.completed[task.id]);
-              const detail = task.id === "sat" && state.stage === "5-6" ? "适应期：每个动作少 1 组，或去掉最后一个辅助动作" : task.detail;
-              const hasLog = Boolean(state.logs[task.id]?.weight || state.logs[task.id]?.reps || state.logs[task.id]?.note);
-              return <div className={`task-row ${done ? "done" : ""}`} key={task.id}><button className="task-main" type="button" aria-pressed={done} onClick={() => toggleTask(task.id)}><span className="task-icon">{task.icon}</span><span className="day-box"><small>{task.shortDay}</small><b>{task.day}</b></span><span className="task-copy"><strong>{task.title}</strong><small>{detail}</small></span><span className="task-point">+{task.points}</span><span className="task-check" aria-hidden="true">{done ? "✓" : ""}</span></button><button className={`log-button ${hasLog ? "has-log" : ""}`} type="button" onClick={() => openLog(task)}>{hasLog ? "已记录" : "训练记录"}</button></div>;
-            })}</div>
-            <div className="protein-block"><div className="protein-title"><div><span>蛋白质连击</span><small>135-145 g / 天 · 达标 5 天获得 1 分</small></div><b>{game.proteinDays >= 5 ? "+1 分已获得" : `${game.proteinDays} / 5 天`}</b></div><div className="protein-days">{["一", "二", "三", "四", "五", "六", "日"].map((day, index) => <button key={day} type="button" aria-label={`周${day}蛋白质达标`} aria-pressed={state.protein[index]} className={state.protein[index] ? "active" : ""} onClick={() => toggleProtein(index)}><span>{state.protein[index] ? "✓" : index + 1}</span><small>周{day}</small></button>)}</div></div>
-          </> : <div className="battle-report"><div className="history-chart">{chartWeeks.map((week, index) => <div className="history-bar" key={`${week.date}-${index}`}><div><i className={week.success ? "success" : ""} style={{ height: `${Math.max(8, week.score / 6 * 100)}%` }}><b>{week.score}</b></i></div><span>{week.date}</span></div>)}</div><div className="report-copy"><span>最近 {chartWeeks.length} 周</span><strong>{state.weeklyHistory.filter((week) => week.success).length} 次通关</strong><p>结算每一周后，积分和通关结果会自动进入战报。</p></div></div>}
-        </div>
+    <section className="planner-section" id="planner"><div className="section-head light"><div><span>02 / LIFE CALENDAR</span><h2>把生活排进日历。</h2><p>月视图看节奏，日视图看细节。</p></div><button type="button" onClick={()=>{setPlanForm({type:"fitness",date:selectedDate});setModal("plan")}}>＋ 安排活动</button></div><div className="calendar-shell"><div className="calendar-toolbar"><button type="button" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1))}>←</button><div><span>{calendarMonth.getFullYear()}</span><strong>{calendarMonth.toLocaleDateString("zh-CN",{month:"long"})}</strong></div><button type="button" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1))}>→</button></div><div className="calendar-weekdays">{["周一","周二","周三","周四","周五","周六","周日"].map(day=><span key={day}>{day}</span>)}</div><div className="month-grid">{monthCells.map(date=>{const dateId=iso(date);const plans=state.plans.filter(item=>item.date===dateId);const acts=state.activities.filter(item=>item.date===dateId);const points=acts.reduce((sum,item)=>sum+item.points,0);return <button type="button" key={dateId} className={`${selectedDate===dateId?"selected":""} ${dateId===today?"today":""} ${date.getMonth()!==calendarMonth.getMonth()?"outside":""}`} onClick={()=>setSelectedDate(dateId)}><span>{date.getDate()}</span>{points>0&&<b>{points} pts</b>}<div className="calendar-events">{[...acts.map(item=>({id:item.id,type:item.type,done:true})),...plans.map(item=>({id:item.id,type:item.type,done:item.done}))].slice(0,4).map(event=><i key={event.id} className={`${map[event.type]?.color??"lime"} ${event.done?"done":""}`}>{map[event.type]?.icon??"·"}</i>)}</div><small>{acts.length?`${acts.length} 条记录`:plans.length?`${plans.length} 个计划`:""}</small></button>})}</div></div>
+      <div className="planner-detail"><div className="selected-day"><span>{selectedDate===today?"今天":selectedDate}</span><h3>{fromIso(selectedDate).toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"})}</h3><div className="filters"><button type="button" className={filter==="all"?"active":""} onClick={()=>setFilter("all")}>全部</button>{catalog.map(item=><button type="button" className={filter===item.id?"active":""} onClick={()=>setFilter(item.id)} key={item.id}>{item.title}</button>)}</div></div><div className="day-content"><div className="plan-list"><h4>计划</h4>{state.plans.filter(item=>item.date===selectedDate).length===0?<p className="empty">还没有安排，给这一天留一个期待。</p>:state.plans.filter(item=>item.date===selectedDate).map(plan=><article key={plan.id} className={plan.done?"done":""}><span>{map[plan.type]?.icon??"·"}</span><div><b>{plan.title}</b><small>{plan.done?"已完成":"等待完成"}</small></div><button type="button" disabled={plan.done} onClick={()=>completePlan(plan)}>{plan.done?"✓":"完成"}</button></article>)}</div><div className="timeline"><h4>记录</h4>{selectedActivities.length===0?<p className="empty">这一天还没有记录。</p>:selectedActivities.map(activity=><article key={activity.id}><span className={map[activity.type]?.color??"lime"}>{map[activity.type]?.icon??"·"}</span><div><b>{activity.title}</b><small>{activity.duration?`${activity.duration} 分钟 · `:""}+{activity.points} 分{activity.note?` · ${activity.note}`:""}</small></div><button type="button" onClick={()=>removeActivity(activity.id)} aria-label="删除记录">×</button></article>)}</div></div></div>
+    </section>
 
-        <aside className="reward-panel" id="rewards">
-          <div className="section-heading light"><div><span>02 / REWARD LAB</span><h2>奖励实验室</h2></div></div>
-          <div className="level-track"><div className={game.mainWin ? "unlocked" : ""}><span>01</span><p><b>主线胜利</b><small>周一、三、五完成</small></p><i>{game.mainWin ? "✓" : "○"}</i></div><div className={game.mealUnlocked ? "unlocked" : ""}><span>02</span><p><b>计划内奖励餐</b><small>主线胜利或达到 4 分</small></p><i>{game.mealUnlocked ? "✓" : "○"}</i></div><div className={game.extraUnlocked ? "unlocked" : ""}><span>03</span><p><b>神秘奖励三选一</b><small>达到 5 分</small></p><i>{game.extraUnlocked ? "✓" : "○"}</i></div></div>
-          <div className={`reward-ticket ${game.mealUnlocked ? "unlocked" : ""}`}><span>THIS WEEK&apos;S REWARD</span><h3>{game.mealUnlocked ? `${state.meal} 已解锁` : "奖励尚未解锁"}</h3><label>奖励餐选择<select value={state.meal} onChange={(event) => update({ meal: event.target.value })}>{["火锅", "烤肉", "汉堡", "披萨", "麻辣烫", "日料", "炸鸡"].map((meal) => <option key={meal}>{meal}</option>)}</select></label></div>
-          <div className={`mystery-deck ${game.extraUnlocked ? "ready" : ""}`}><div className="deck-head"><span>隐藏奖励</span><small>{game.extraUnlocked ? "挑一张牌" : "5 分后开启"}</small></div><div className="mystery-cards">{[0, 1, 2].map((slot) => <button type="button" key={slot} disabled={!game.extraUnlocked} onClick={() => pickReward(slot)}><span>?</span><small>0{slot + 1}</small></button>)}</div>{state.draw && <div className="draw-result"><span>本周抽到</span><strong>🎁 {state.draw}</strong></div>}</div>
-          <details><summary>奖励餐的 4 条游戏规则</summary><ol><li><b>一顿，不是一天。</b>别从早餐一路奖励到宵夜。</li><li><b>满足，不是撑。</b>正常吃喜欢的分量。</li><li><b>蛋白照样吃。</b>肉 + 主食 + 喜欢的东西。</li><li><b>第二天正常吃。</b>不靠断食“赎罪”。</li></ol></details>
-        </aside>
-      </section>
+    <section className="goals-section"><div className="section-head"><div><span>03 / WEEKLY QUESTS</span><h2>本周生活配方</h2></div><p>目标不是塞满日程，而是让重要的事真的发生。</p></div><div className="goal-grid">{catalog.map(item=>{const count=weekActivities.filter(activity=>activity.type===item.id).length;const target=state.goals[item.id]??0;return <article key={item.id}><div className={`goal-icon ${item.color}`}>{item.icon}</div><div><span>{item.title}</span><strong>{count} / {target}</strong><div><i style={{width:`${target?Math.min(100,count/target*100):100}%`}}/></div></div><div className="goal-stepper"><button type="button" onClick={()=>changeGoal(item.id,-1)}>−</button><b>{target}</b><button type="button" onClick={()=>changeGoal(item.id,1)}>＋</button></div></article>})}</div></section>
 
-      <section className="achievement-section"><div className="section-heading"><div><span>03 / ACHIEVEMENTS</span><h2>成就陈列柜</h2></div><p>不是只看体重，每一次行动都值得留下证据。</p></div><div className="achievement-grid">{achievements.map((item) => <article className={item.on ? "unlocked" : ""} key={item.name}><div>{item.icon}</div><span>{item.on ? "UNLOCKED" : "LOCKED"}</span><h3>{item.name}</h3><p>{item.desc}</p></article>)}</div></section>
+    <section className="insights-section" id="insights"><div className="section-head light"><div><span>04 / LIFE INSIGHTS</span><h2>你把时间花在了哪里？</h2></div><p>只看真实记录，不制造虚假的完美。</p></div><div className="insight-grid"><div className="category-chart"><h3>本周生活分布</h3>{typeTotals.map(row=><div key={row.item.id}><span>{row.item.title}<small>{row.count} 次</small></span><div><i className={row.item.color} style={{width:`${row.points/maxTypePoints*100}%`}}/></div><b>{row.points}</b></div>)}</div><div className="heat-card"><h3>最近 14 天</h3><div className="heat-grid">{Array.from({length:14},(_,index)=>{const date=new Date();date.setDate(date.getDate()-(13-index));const id=iso(date);const score=state.activities.filter(item=>item.date===id).reduce((sum,item)=>sum+item.points,0);return <div key={id}><i data-level={score===0?0:score<10?1:score<20?2:3}/><small>{index%3===0?`${date.getMonth()+1}/${date.getDate()}`:""}</small></div>})}</div><div className="heat-summary"><strong>{uniqueDates.size}</strong><span>累计记录天数</span><strong>{state.activities.length}</strong><span>累计生活事件</span></div></div></div></section>
 
-      <section className="season-map" id="season"><div className="section-heading light"><div><span>04 / 12-WEEK CAMPAIGN</span><h2>十二周赛季地图</h2></div><p>累计通关周数会永久推进赛季进度。</p></div><div className="season-track">{Array.from({ length: 12 }, (_, index) => { const week = index + 1; const unlocked = state.totalWins >= week; const checkpoint = week % 4 === 0; return <div className={`${unlocked ? "unlocked" : ""} ${checkpoint ? "checkpoint" : ""}`} key={week}><span>{unlocked ? "✓" : week}</span><small>{checkpoint ? `关卡 ${week / 4}` : `W${week}`}</small></div>; })}</div><div className="season-caption"><span>赛季进度</span><strong>{Math.min(12, state.totalWins)} / 12 周</strong><div><i style={{ width: `${Math.min(100, state.totalWins / 12 * 100)}%` }} /></div></div></section>
+    <section className="rewards-section" id="rewards"><div className="section-head"><div><span>05 / REWARD SHOP</span><h2>积分不是数字，<br/>是认真生活的回礼。</h2></div><button type="button" onClick={()=>setModal("reward")}>＋ 自定义奖励</button></div><div className="reward-layout"><div className="reward-shop">{state.rewards.map(reward=><article key={reward.id} className={balance>=reward.cost?"ready":""}><span>{reward.icon}</span><h3>{reward.title}</h3><div><b>{reward.cost} PTS</b><button type="button" onClick={()=>redeem(reward)}>{balance>=reward.cost?"兑换":"积分不足"}</button></div></article>)}</div><aside><span>兑换记录</span><strong>{balance}</strong><small>当前可用积分</small><div>{state.redemptions.slice(-5).reverse().map(item=><p key={item.id}><span>{item.title}</span><b>−{item.cost}</b></p>)}{state.redemptions.length===0&&<p className="empty">还没有兑换，先去生活。</p>}</div></aside></div></section>
 
-      <section className="settle-bar"><div><span>READY TO CLOSE THE WEEK?</span><h2>{game.extraUnlocked ? "黄金周 · 双奖励已拿下" : game.mealUnlocked ? "本周成功 · 奖励餐已解锁" : `还差 ${Math.max(0, 4 - game.score)} 分解锁奖励餐`}</h2><p>结算后进入战报、获得经验，并开启下一周。</p></div><div className="settle-actions"><button type="button" className="text-button" onClick={resetWeek}>清空本周</button><button type="button" className="primary-button" onClick={settleWeek}>结算本周 <span>→</span></button></div></section>
-      {toast && <div className="toast" role="status">{toast}<button type="button" onClick={() => setToast("")} aria-label="关闭提示">×</button></div>}
-      {activeTask && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setActiveTask(null); }}><section className="log-modal" role="dialog" aria-modal="true" aria-labelledby="log-title"><button className="modal-close" type="button" onClick={() => setActiveTask(null)} aria-label="关闭">×</button><span>{activeTask.day} · {activeTask.shortDay}</span><h2 id="log-title">{activeTask.title}</h2><p>{activeTask.detail}</p><div className="log-grid"><label>重量 / 难度<input value={logDraft.weight} onChange={(event) => setLogDraft({ ...logDraft, weight: event.target.value })} placeholder="例如：20kg / RIR 2" /></label><label>组数 × 次数<input value={logDraft.reps} onChange={(event) => setLogDraft({ ...logDraft, reps: event.target.value })} placeholder="例如：4 × 10" /></label></div><label>训练复盘<textarea value={logDraft.note} onChange={(event) => setLogDraft({ ...logDraft, note: event.target.value })} placeholder="今天哪里进步了？动作感觉如何？" rows={4} /></label><button className="save-log" type="button" onClick={saveLog}>保存战斗记录</button></section></div>}
-      <footer><a className="brand compact" href="#top"><span className="brand-mark">V</span><span><b>V / LEVEL</b></span></a><p>长期坚持 &gt; 动作稳定 &gt; 渐进超负荷 &gt; 饮食与睡眠。</p><span>积分、战报与训练记录已同步到数据库</span></footer>
-    </main>
-  );
+    <footer><a className="life-brand" href="#top"><b>LIFE / SIDE</b><span>工作之外的生活系统</span></a><p>生活不是工作剩下的边角料。</p><span>所有记录已同步到数据库</span></footer>
+    {toast&&<div className="toast" role="status">{toast}<button type="button" onClick={()=>setToast("")}>×</button></div>}
+    {modal&&<div className="modal-layer" onMouseDown={event=>{if(event.target===event.currentTarget)setModal(null)}}><section className="life-modal" role="dialog" aria-modal="true"><button className="modal-close" type="button" onClick={()=>setModal(null)}>×</button>
+      {modal==="activity"&&<><span>LOG AN ACTIVITY</span><h2>记录一段生活</h2><div className="form-grid"><label>项目<select value={activityForm.type} onChange={event=>{const item=map[event.target.value];setActivityForm({...activityForm,type:event.target.value,points:item?.points??8})}}>{catalog.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}</select></label><label>日期<input type="date" value={activityForm.date} onChange={event=>setActivityForm({...activityForm,date:event.target.value})}/></label><label>时长（分钟）<input type="number" min="0" value={activityForm.duration} onChange={event=>setActivityForm({...activityForm,duration:Number(event.target.value)})}/></label><label>强度<select value={activityForm.intensity} onChange={event=>setActivityForm({...activityForm,intensity:event.target.value})}><option value="light">轻松</option><option value="normal">正常</option><option value="hard">投入</option></select></label><label>本次积分<input type="number" min="0" value={activityForm.points} onChange={event=>setActivityForm({...activityForm,points:Number(event.target.value)})}/></label></div><label>一句记录<textarea rows={3} value={activityForm.note} onChange={event=>setActivityForm({...activityForm,note:event.target.value})} placeholder="今天感觉怎么样？"/></label><button className="submit-button" type="button" onClick={addActivity}>完成记录 · +{activityForm.points} 分</button></>}
+      {modal==="plan"&&<><span>PLAN YOUR LIFE</span><h2>安排一件期待的事</h2><label>项目<select value={planForm.type} onChange={event=>setPlanForm({...planForm,type:event.target.value})}>{catalog.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}</select></label><label>日期<input type="date" value={planForm.date} onChange={event=>setPlanForm({...planForm,date:event.target.value})}/></label><button className="submit-button" type="button" onClick={addPlan}>放进日历</button></>}
+      {modal==="reward"&&<><span>MAKE A REWARD</span><h2>给自己一个盼头</h2><div className="form-grid"><label>奖励名称<input value={rewardForm.title} onChange={event=>setRewardForm({...rewardForm,title:event.target.value})} placeholder="例如：买一件喜欢的衣服"/></label><label>图标<input value={rewardForm.icon} onChange={event=>setRewardForm({...rewardForm,icon:event.target.value})}/></label><label>所需积分<input type="number" min="1" value={rewardForm.cost} onChange={event=>setRewardForm({...rewardForm,cost:Number(event.target.value)})}/></label></div><button className="submit-button" type="button" onClick={addReward}>加入奖励商店</button></>}
+      {modal==="custom"&&<><span>CREATE A SIDE QUEST</span><h2>添加新的生活项目</h2><div className="form-grid"><label>项目名称<input value={customForm.title} onChange={event=>setCustomForm({...customForm,title:event.target.value})} placeholder="例如：摄影、阅读、跳舞"/></label><label>图标文字<input value={customForm.icon} maxLength={2} onChange={event=>setCustomForm({...customForm,icon:event.target.value})}/></label><label>基础积分<input type="number" min="1" value={customForm.points} onChange={event=>setCustomForm({...customForm,points:Number(event.target.value)})}/></label><label>颜色<select value={customForm.color} onChange={event=>setCustomForm({...customForm,color:event.target.value})}><option value="lime">荧光绿</option><option value="blue">清亮蓝</option><option value="orange">活力橙</option><option value="pink">快乐粉</option></select></label></div><button className="submit-button" type="button" onClick={addCustom}>创建生活项目</button></>}
+      {modal==="routine"&&<><span>EDIT WEEKLY ROUTINE</span><h2>补充每周安排</h2><div className="form-grid"><label>星期<select value={routineForm.day} onChange={event=>setRoutineForm({...routineForm,day:Number(event.target.value)})}>{["周一","周二","周三","周四","周五","周六","周日"].map((day,index)=><option key={day} value={index}>{day}</option>)}</select></label><label>计划名称<input value={routineForm.title} onChange={event=>setRoutineForm({...routineForm,title:event.target.value})} placeholder="例如：自由泳技术练习"/></label></div><label>补充说明<textarea rows={4} value={routineForm.detail} onChange={event=>setRoutineForm({...routineForm,detail:event.target.value})} placeholder="动作、时长、地点或注意事项"/></label><button className="submit-button" type="button" onClick={addRoutine}>加入周计划</button></>}
+    </section></div>}
+  </main>;
 }

@@ -3,22 +3,22 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://v-level-weekly-quest.psdrbhy.chatgpt.site"),
-  title: "V / LEVEL - 体型养成游戏",
-  description: "把每周训练、蛋白质目标和计划内奖励变成一场能长期坚持的体型养成游戏。",
+  title: "LIFE / SIDE - 工作之外的生活系统",
+  description: "规划健身、游泳、篮球、唱歌与更多生活项目，用记录、积分和奖励认真经营工作之外的生活。",
   icons: { icon: "/favicon.png", shortcut: "/favicon.png" },
   openGraph: {
-    title: "V / LEVEL - 只赢下这一周",
-    description: "训练打卡、蛋白质连击、计划内奖励和长期关卡。",
+    title: "LIFE / SIDE - 工作之外，也要认真生活",
+    description: "记录生活、规划日历、积分奖励，认真经营工作之外的每一天。",
     url: "/",
-    siteName: "V / LEVEL",
+    siteName: "LIFE / SIDE",
     locale: "zh_CN",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "V / LEVEL 体型养成游戏" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "LIFE / SIDE 工作之外的生活系统" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "V / LEVEL - 只赢下这一周",
-    description: "训练打卡、蛋白质连击、计划内奖励和长期关卡。",
+    title: "LIFE / SIDE - 工作之外，也要认真生活",
+    description: "记录生活、规划日历、积分奖励，认真经营工作之外的每一天。",
     images: ["/og.png"],
   },
 };
