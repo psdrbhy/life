@@ -21,20 +21,67 @@ export default function Home() {
   const [state, setState] = useState<GameState>(initialState);
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState("");
+  const [syncStatus, setSyncStatus] = useState<"loading" | "saving" | "saved" | "offline">("loading");
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<GameState>;
-        setState({ ...initialState, ...parsed, completed: parsed.completed ?? {}, protein: parsed.protein?.length === 7 ? parsed.protein : initialState.protein });
+    let cancelled = false;
+
+    async function loadProgress() {
+      let localState = initialState;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<GameState>;
+          localState = { ...initialState, ...parsed, completed: parsed.completed ?? {}, protein: parsed.protein?.length === 7 ? parsed.protein : initialState.protein };
+          if (!cancelled) setState(localState);
+        }
+      } catch { /* Continue with a clean local cache. */ }
+
+      try {
+        const response = await fetch("/api/progress", { cache: "no-store" });
+        if (!response.ok) throw new Error("Load failed");
+        const data = await response.json() as { progress: GameState | null };
+        if (cancelled) return;
+        if (data.progress) {
+          setState(data.progress);
+        } else {
+          await fetch("/api/progress", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(localState),
+          });
+        }
+        setSyncStatus("saved");
+      } catch {
+        if (!cancelled) setSyncStatus("offline");
+      } finally {
+        if (!cancelled) setReady(true);
       }
-    } catch { /* Start with a clean local state. */ }
-    setReady(true);
+
+    }
+
+    void loadProgress();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!ready) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    setSyncStatus("saving");
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/progress", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(state),
+        });
+        if (!response.ok) throw new Error("Save failed");
+        setSyncStatus("saved");
+      } catch {
+        setSyncStatus("offline");
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
   }, [state, ready]);
 
   const game = useMemo(() => {
@@ -78,7 +125,10 @@ export default function Home() {
       <header className="topbar">
         <a className="brand" href="#top" aria-label="V Level 首页"><span className="brand-mark">V</span><span><b>V / LEVEL</b><small>体型养成游戏</small></span></a>
         <nav aria-label="页面导航"><a href="#missions">本周任务</a><a href="#rewards">奖励</a><a href="#milestones">里程碑</a></nav>
-        <div className="top-streak"><span>🔥</span><b>{state.streak}</b> 周连胜</div>
+        <div className="top-actions">
+          <span className={`sync-status ${syncStatus}`}><i />{syncStatus === "saved" ? "云端已保存" : syncStatus === "saving" ? "正在保存" : syncStatus === "offline" ? "离线缓存" : "正在读取"}</span>
+          <div className="top-streak"><span>🔥</span><b>{state.streak}</b> 周连胜</div>
+        </div>
       </header>
 
       <section className="hero" id="top">
@@ -146,7 +196,7 @@ export default function Home() {
 
       <section className="settle-bar"><div><span>本周状态</span><h2>{game.extraUnlocked ? "黄金周 · 双奖励已拿下" : game.mealUnlocked ? "本周成功 · 奖励餐已解锁" : `还差 ${Math.max(0, 4 - game.score)} 分解锁奖励餐`}</h2><p>完成三次主线训练，同样视为本周成功。</p></div><div className="settle-actions"><button type="button" className="text-button" onClick={resetWeek}>清空本周</button><button type="button" className="primary-button" onClick={settleWeek}>结算本周 <span>→</span></button></div></section>
       {toast && <div className="toast" role="status">{toast}<button type="button" onClick={() => setToast("")} aria-label="关闭提示">×</button></div>}
-      <footer><a className="brand compact" href="#top"><span className="brand-mark">V</span><span><b>V / LEVEL</b></span></a><p>长期坚持 &gt; 动作稳定 &gt; 渐进超负荷 &gt; 饮食与睡眠。</p><span>数据仅保存在当前设备</span></footer>
+      <footer><a className="brand compact" href="#top"><span className="brand-mark">V</span><span><b>V / LEVEL</b></span></a><p>长期坚持 &gt; 动作稳定 &gt; 渐进超负荷 &gt; 饮食与睡眠。</p><span>积分与连胜已同步到数据库</span></footer>
     </main>
   );
 }
