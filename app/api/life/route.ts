@@ -2,7 +2,7 @@ import { personalUserId, readState, writeState } from "@/db/state-store";
 
 export const runtime = "nodejs";
 
-type Activity = { id: string; date: string; type: string; title: string; duration: number; intensity: string; points: number; note: string; createdAt: string };
+type Activity = { id: string; date: string; type: string; title: string; duration: number; intensity: string; points: number; note: string; createdAt: string; sourceId?: string };
 type Plan = { id: string; date: string; type: string; title: string; done: boolean };
 type Reward = { id: string; title: string; cost: number; icon: string };
 type Redemption = { id: string; rewardId: string; title: string; cost: number; date: string };
@@ -20,7 +20,7 @@ function normalize(value: unknown): LifeState | null {
     if (!item || typeof item !== "object") return [];
     const row = item as Partial<Activity>;
     if (!text(row.id) || !text(row.date) || !text(row.type)) return [];
-    return [{ id:text(row.id,"",80), date:text(row.date,"",10), type:text(row.type,"",60), title:text(row.title,"未命名活动",60), duration:number(row.duration,0,1440), intensity:text(row.intensity,"normal",20), points:number(row.points,0,1000), note:text(row.note,"",500), createdAt:text(row.createdAt,new Date(0).toISOString(),40) }];
+    return [{ id:text(row.id,"",80), date:text(row.date,"",10), type:text(row.type,"",60), title:text(row.title,"未命名活动",60), duration:number(row.duration,0,1440), intensity:text(row.intensity,"normal",20), points:number(row.points,0,1000), note:text(row.note,"",500), createdAt:text(row.createdAt,new Date(0).toISOString(),40), sourceId:text(row.sourceId,"",80)||undefined }];
   }) : [];
   const plans = Array.isArray(input.plans) ? input.plans.slice(-500).flatMap((item) => {
     if (!item || typeof item !== "object") return [];
