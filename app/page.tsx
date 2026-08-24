@@ -61,11 +61,11 @@ export default function Home(){
 
   useEffect(()=>{ let cancelled=false; (async()=>{
     let local=initialState;
-    try{ const saved=localStorage.getItem(STORAGE_KEY); if(saved){ local=mergeState(JSON.parse(saved)); if(!cancelled)setState(local); } }catch{}
+    try{ const saved=localStorage.getItem(STORAGE_KEY); if(saved){ local=mergeState(JSON.parse(saved)); if(!cancelled)setState(local); } }catch{ local=initialState; }
     try{ const response=await fetch("/api/life",{cache:"no-store"}); if(!response.ok)throw new Error(); const data=await response.json() as {state:LifeState|null}; if(cancelled)return; if(data.state)setState(mergeState(data.state)); else await fetch("/api/life",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(local)}); setSync("saved"); }catch{ if(!cancelled)setSync("offline"); } finally{ if(!cancelled)setReady(true); }
   })(); return()=>{cancelled=true}; },[]);
 
-  useEffect(()=>{ if(!ready)return; localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); setSync("saving"); const timer=window.setTimeout(async()=>{ try{ const response=await fetch("/api/life",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(state)}); if(!response.ok)throw new Error(); setSync("saved"); }catch{setSync("offline");} },450); return()=>window.clearTimeout(timer); },[state,ready]);
+  useEffect(()=>{ if(!ready)return; localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); queueMicrotask(()=>setSync("saving")); const timer=window.setTimeout(async()=>{ try{ const response=await fetch("/api/life",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(state)}); if(!response.ok)throw new Error(); setSync("saved"); }catch{setSync("offline");} },450); return()=>window.clearTimeout(timer); },[state,ready]);
 
   const catalog=useMemo(()=>[...baseCatalog,...state.customCatalog],[state.customCatalog]);
   const map=useMemo(()=>Object.fromEntries(catalog.map(item=>[item.id,item])),[catalog]);
@@ -84,7 +84,7 @@ export default function Home(){
   const activeDays=new Set(weekActivities.map(item=>item.date)).size;
   const dayPoints=state.activities.filter(item=>item.date===today).reduce((sum,item)=>sum+item.points,0);
   const uniqueDates=new Set(state.activities.map(item=>item.date));
-  let streak=0; let cursor=new Date(); if(!uniqueDates.has(iso(cursor)))cursor.setDate(cursor.getDate()-1); while(uniqueDates.has(iso(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}
+  let streak=0; const cursor=new Date(); if(!uniqueDates.has(iso(cursor)))cursor.setDate(cursor.getDate()-1); while(uniqueDates.has(iso(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}
   const level=Math.floor(earned/200)+1; const levelXp=earned%200;
   const typeTotals=catalog.map(item=>({item,count:weekActivities.filter(activity=>activity.type===item.id).length,points:weekActivities.filter(activity=>activity.type===item.id).reduce((sum,activity)=>sum+activity.points,0)}));
   const maxTypePoints=Math.max(1,...typeTotals.map(item=>item.points));
@@ -132,7 +132,7 @@ export default function Home(){
 
     <footer><a className="life-brand" href="#top"><b>LIFE / SIDE</b><span>工作之外的生活系统</span></a><p>生活不是工作剩下的边角料。</p><span>所有记录已同步到数据库</span></footer>
     {toast&&<div className="toast" role="status">{toast}<button type="button" onClick={()=>setToast("")}>×</button></div>}
-    {modal&&<div className="modal-layer" onMouseDown={event=>{if(event.target===event.currentTarget)setModal(null)}}><section className="life-modal" role="dialog" aria-modal="true"><button className="modal-close" type="button" onClick={()=>setModal(null)}>×</button>
+    {modal&&<div className="modal-layer"><section className="life-modal" role="dialog" aria-modal="true"><button className="modal-close" type="button" onClick={()=>setModal(null)}>×</button>
       {modal==="activity"&&<><span>LOG AN ACTIVITY</span><h2>记录一段生活</h2><div className="form-grid"><label>项目<select value={activityForm.type} onChange={event=>{const item=map[event.target.value];setActivityForm({...activityForm,type:event.target.value,points:item?.points??8})}}>{catalog.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}</select></label><label>日期<input type="date" value={activityForm.date} onChange={event=>setActivityForm({...activityForm,date:event.target.value})}/></label><label>时长（分钟）<input type="number" min="0" value={activityForm.duration} onChange={event=>setActivityForm({...activityForm,duration:Number(event.target.value)})}/></label><label>强度<select value={activityForm.intensity} onChange={event=>setActivityForm({...activityForm,intensity:event.target.value})}><option value="light">轻松</option><option value="normal">正常</option><option value="hard">投入</option></select></label><label>本次积分<input type="number" min="0" value={activityForm.points} onChange={event=>setActivityForm({...activityForm,points:Number(event.target.value)})}/></label></div><label>一句记录<textarea rows={3} value={activityForm.note} onChange={event=>setActivityForm({...activityForm,note:event.target.value})} placeholder="今天感觉怎么样？"/></label><button className="submit-button" type="button" onClick={addActivity}>完成记录 · +{activityForm.points} 分</button></>}
       {modal==="plan"&&<><span>PLAN YOUR LIFE</span><h2>安排一件期待的事</h2><label>项目<select value={planForm.type} onChange={event=>setPlanForm({...planForm,type:event.target.value})}>{catalog.map(item=><option value={item.id} key={item.id}>{item.title}</option>)}</select></label><label>日期<input type="date" value={planForm.date} onChange={event=>setPlanForm({...planForm,date:event.target.value})}/></label><button className="submit-button" type="button" onClick={addPlan}>放进日历</button></>}
       {modal==="reward"&&<><span>MAKE A REWARD</span><h2>给自己一个盼头</h2><div className="form-grid"><label>奖励名称<input value={rewardForm.title} onChange={event=>setRewardForm({...rewardForm,title:event.target.value})} placeholder="例如：买一件喜欢的衣服"/></label><label>图标<input value={rewardForm.icon} onChange={event=>setRewardForm({...rewardForm,icon:event.target.value})}/></label><label>所需积分<input type="number" min="1" value={rewardForm.cost} onChange={event=>setRewardForm({...rewardForm,cost:Number(event.target.value)})}/></label></div><button className="submit-button" type="button" onClick={addReward}>加入奖励商店</button></>}

@@ -1,4 +1,6 @@
-import { env } from "cloudflare:workers";
+import { personalUserId, readState, writeState } from "@/db/state-store";
+
+export const runtime = "nodejs";
 
 type Activity = { id: string; date: string; type: string; title: string; duration: number; intensity: string; points: number; note: string; createdAt: string };
 type Plan = { id: string; date: string; type: string; title: string; done: boolean };
@@ -7,20 +9,6 @@ type Redemption = { id: string; rewardId: string; title: string; cost: number; d
 type CatalogItem = { id: string; title: string; icon: string; points: number; color: string };
 type Routine = { id: string; day: number; title: string; detail: string };
 type LifeState = { activities: Activity[]; plans: Plan[]; rewards: Reward[]; redemptions: Redemption[]; customCatalog: CatalogItem[]; goals: Record<string, number>; dailyGoal: number; routines: Record<string, Routine[]> };
-
-async function ensureSchema() {
-  await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS life_state (
-      user_id TEXT PRIMARY KEY NOT NULL,
-      state_json TEXT NOT NULL,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-  `).run();
-}
-
-function userId(request: Request) {
-  return request.headers.get("oai-authenticated-user-id") || "local-preview-owner";
-}
 
 const text = (value: unknown, fallback = "", max = 120) => typeof value === "string" ? value.slice(0, max) : fallback;
 const number = (value: unknown, fallback = 0, max = 100000) => Number.isFinite(value) ? Math.max(0, Math.min(max, Number(value))) : fallback;
@@ -69,8 +57,7 @@ function normalize(value: unknown): LifeState | null {
 }
 
 export async function GET(request: Request) {
-  await ensureSchema();
-  const row = await env.DB.prepare("SELECT state_json, updated_at FROM life_state WHERE user_id = ?").bind(userId(request)).first<{ state_json:string; updated_at:string }>();
+  const row = await readState("life_state", personalUserId(request));
   if (!row) return Response.json({ state:null });
   try { return Response.json({ state:normalize(JSON.parse(row.state_json)), updatedAt:row.updated_at }); }
   catch { return Response.json({ state:null }); }
@@ -79,11 +66,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const state = normalize(await request.json());
   if (!state) return Response.json({ error:"Invalid life state" }, { status:400 });
-  await ensureSchema();
-  await env.DB.prepare(`
-    INSERT INTO life_state (user_id, state_json, updated_at)
-    VALUES (?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT(user_id) DO UPDATE SET state_json = excluded.state_json, updated_at = CURRENT_TIMESTAMP
-  `).bind(userId(request), JSON.stringify(state)).run();
+  await writeState("life_state", personalUserId(request), JSON.stringify(state));
   return Response.json({ saved:true });
 }

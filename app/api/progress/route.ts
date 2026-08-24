@@ -1,4 +1,6 @@
-import { env } from "cloudflare:workers";
+import { personalUserId, readState, writeState } from "@/db/state-store";
+
+export const runtime = "nodejs";
 
 type StoredProgress = {
   completed: Record<string, boolean>;
@@ -15,20 +17,6 @@ type StoredProgress = {
 };
 
 const taskIds = new Set(["mon", "tue", "wed", "thu", "fri", "sat"]);
-
-async function ensureSchema() {
-  await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS game_progress (
-      user_id TEXT PRIMARY KEY NOT NULL,
-      state_json TEXT NOT NULL,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-  `).run();
-}
-
-function currentUserId(request: Request) {
-  return request.headers.get("oai-authenticated-user-id") || "local-preview-owner";
-}
 
 function normalizeProgress(value: unknown): StoredProgress | null {
   if (!value || typeof value !== "object") return null;
@@ -78,10 +66,7 @@ function normalizeProgress(value: unknown): StoredProgress | null {
 }
 
 export async function GET(request: Request) {
-  await ensureSchema();
-  const row = await env.DB.prepare(
-    "SELECT state_json, updated_at FROM game_progress WHERE user_id = ?",
-  ).bind(currentUserId(request)).first<{ state_json: string; updated_at: string }>();
+  const row = await readState("game_progress", personalUserId(request));
 
   if (!row) return Response.json({ progress: null });
 
@@ -96,14 +81,7 @@ export async function POST(request: Request) {
   const progress = normalizeProgress(await request.json());
   if (!progress) return Response.json({ error: "Invalid progress data" }, { status: 400 });
 
-  await ensureSchema();
-  await env.DB.prepare(`
-    INSERT INTO game_progress (user_id, state_json, updated_at)
-    VALUES (?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT(user_id) DO UPDATE SET
-      state_json = excluded.state_json,
-      updated_at = CURRENT_TIMESTAMP
-  `).bind(currentUserId(request), JSON.stringify(progress)).run();
+  await writeState("game_progress", personalUserId(request), JSON.stringify(progress));
 
   return Response.json({ saved: true });
 }
