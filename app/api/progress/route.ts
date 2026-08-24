@@ -81,7 +81,6 @@ export async function POST(request: Request) {
   const progress = normalizeProgress(await request.json());
   if (!progress) return Response.json({ error: "Invalid progress data" }, { status: 400 });
 
-  await writeState("game_progress", personalUserId(request), JSON.stringify(progress));
-
-  return Response.json({ saved: true });
+  const saved = await writeState("game_progress", personalUserId(request), JSON.stringify(progress));
+  return Response.json({ saved, storage:saved?"postgres":"browser" });
 }

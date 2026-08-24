@@ -66,6 +66,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const state = normalize(await request.json());
   if (!state) return Response.json({ error:"Invalid life state" }, { status:400 });
-  await writeState("life_state", personalUserId(request), JSON.stringify(state));
-  return Response.json({ saved:true });
+  const saved = await writeState("life_state", personalUserId(request), JSON.stringify(state));
+  return Response.json({ saved, storage:saved?"postgres":"browser" });
 }

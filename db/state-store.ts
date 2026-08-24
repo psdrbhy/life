@@ -44,10 +44,9 @@ export async function writeState(table: StateTable, userId: string, stateJson: s
         state_json = EXCLUDED.state_json,
         updated_at = NOW()
     `, [userId, stateJson]);
-    return;
+    return true;
   }
-
-  throw new Error("DATABASE_URL is not configured");
+  return false;
 }
 
 export function personalUserId(request: Request) {
