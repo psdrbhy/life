@@ -1,0 +1,19 @@
+app/page.tsx
+  s_a078d059e80d11::t_aa5831ad4e1575 5-58,60-70,72-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612011236.39",
+  "base_commit_sha": "ee1a53328052c431102d84938aa82cf7c778150d",
+  "prompts": {},
+  "sessions": {
+    "s_a078d059e80d11": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a02320-2fe8-76f1-a406-afffb1d759b1",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "psdrbhy <psdrbhy@gmail.com>"
+    }
+  }
+}
