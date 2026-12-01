@@ -8,7 +8,7 @@ type Activity = { id: string; memberId: MemberId; date: string; type: ActivityTy
 type Cheer = { id: string; from: MemberId; to: MemberId; date: string };
 type DuoState = { version: 2; members: Member[]; activities: Activity[]; weeklyGoals: Record<MemberId, Record<ActivityType, number>>; cheers: Cheer[] };
 
-const defaults: DuoState = { version: 2, members: [{ id: "a", name: "我", avatar: "我", tone: "violet" }, { id: "b", name: "搭档", avatar: "搭", tone: "coral" }], activities: [], weeklyGoals: { a: { music: 3, fitness: 3 }, b: { music: 3, fitness: 3 } }, cheers: [] };
+const defaults: DuoState = { version: 2, members: [{ id: "a", name: "psdrbhy", avatar: "P", tone: "violet" }, { id: "b", name: "Magren", avatar: "M", tone: "coral" }], activities: [], weeklyGoals: { a: { music: 3, fitness: 3 }, b: { music: 3, fitness: 3 } }, cheers: [] };
 const text = (value: unknown, fallback = "", max = 120) => typeof value === "string" ? value.slice(0, max) : fallback;
 const number = (value: unknown, fallback = 0, max = 100000) => Number.isFinite(value) ? Math.max(0, Math.min(max, Number(value))) : fallback;
 const isMemberId = (value: unknown): value is MemberId => value === "a" || value === "b";
@@ -19,7 +19,9 @@ function normalize(value: unknown): DuoState | null {
   const input = value as Partial<DuoState> & { activities?: unknown[] };
   const members = defaults.members.map((fallback) => {
     const item = Array.isArray(input.members) ? input.members.find((row) => row?.id === fallback.id) : null;
-    const name = text(item?.name, fallback.name, 10).trim() || fallback.name;
+    const rawName = text(item?.name, "", 10).trim();
+    const legacy = fallback.id === "a" ? ["我"] : ["搭档", "搭子", "搭"];
+    const name = rawName && !legacy.includes(rawName) ? rawName : fallback.name;
     return { ...fallback, name, avatar: name.slice(0, 1) };
   });
   const activities = Array.isArray(input.activities) ? input.activities.slice(-2000).flatMap((item) => {

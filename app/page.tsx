@@ -21,7 +21,7 @@ const activityTypes: Record<ActivityType, { label: string; eyebrow: string; poin
 };
 const initialState: DuoState = {
   version: 2,
-  members: [{ id: "a", name: "我", avatar: "我", tone: "violet" }, { id: "b", name: "搭档", avatar: "搭", tone: "coral" }],
+  members: [{ id: "a", name: "psdrbhy", avatar: "P", tone: "violet" }, { id: "b", name: "Magren", avatar: "M", tone: "coral" }],
   activities: [],
   weeklyGoals: { a: { music: 3, fitness: 3 }, b: { music: 3, fitness: 3 } },
   cheers: [],
@@ -39,7 +39,9 @@ function mergeState(value: unknown): DuoState {
   const input = value as { members?: Member[]; activities?: Array<Record<string, unknown>>; weeklyGoals?: DuoState["weeklyGoals"]; cheers?: Cheer[] };
   const members = initialState.members.map((fallback) => {
     const found = Array.isArray(input.members) ? input.members.find((item) => item?.id === fallback.id) : null;
-    const name = typeof found?.name === "string" && found.name.trim() ? found.name.trim().slice(0, 10) : fallback.name;
+    const rawName = typeof found?.name === "string" ? found.name.trim().slice(0, 10) : "";
+    const legacy = fallback.id === "a" ? ["我"] : ["搭档", "搭子", "搭"];
+    const name = rawName && !legacy.includes(rawName) ? rawName : fallback.name;
     return { ...fallback, ...found, id: fallback.id, name, avatar: name.slice(0, 1) } as Member;
   });
   const migratedActivities: Activity[] = Array.isArray(input.activities) ? input.activities.flatMap((row) => {
