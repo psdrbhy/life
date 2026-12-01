@@ -2,23 +2,23 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://v-level-weekly-quest.psdrbhy.chatgpt.site"),
-  title: "LIFE / SIDE - 工作之外的生活系统",
-  description: "规划健身、游泳、篮球、唱歌与更多生活项目，用记录、积分和奖励认真经营工作之外的生活。",
+  metadataBase: new URL("https://life-eight-xi.vercel.app"),
+  title: "DUO / TRACK - 两个人的音乐与健身打卡",
+  description: "两个人一起记录音乐和健身，在彼此的陪伴中把喜欢的生活坚持下去。",
   icons: { icon: "/favicon.png", shortcut: "/favicon.png" },
   openGraph: {
-    title: "LIFE / SIDE - 工作之外，也要认真生活",
-    description: "记录生活、规划日历、积分奖励，认真经营工作之外的每一天。",
+    title: "DUO / TRACK - 两个人的音乐与健身打卡",
+    description: "音乐、健身、共同目标和每一次击掌，都记录在两个人的打卡板里。",
     url: "/",
-    siteName: "LIFE / SIDE",
+    siteName: "DUO / TRACK",
     locale: "zh_CN",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "LIFE / SIDE 工作之外的生活系统" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "DUO / TRACK 两个人的打卡系统" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "LIFE / SIDE - 工作之外，也要认真生活",
-    description: "记录生活、规划日历、积分奖励，认真经营工作之外的每一天。",
+    title: "DUO / TRACK - 两个人的音乐与健身打卡",
+    description: "一起打卡音乐与健身，把喜欢的事坚持下去。",
     images: ["/og.png"],
   },
 };
